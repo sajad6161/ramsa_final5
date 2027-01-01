@@ -1,0 +1,37 @@
+AMLAK MAN 3.0.0 - OFFLINE REBUILD
+
+Implemented in source:
+- Rebuilt luxury RTL home screen and property categories.
+- Added advanced text/category/price/area filters.
+- Added multi-image gallery selection and camera capture preview.
+- Added offline manager setup, hashed manager PIN, signed expiring invitation tokens.
+- Added local manager dashboard and device-local user registry.
+- Added theme selection, manager PIN change, JSON backup/restore with image payloads.
+- Preserved the existing local property storage and legacy preferences migration.
+
+Not possible in fully offline mode:
+- Cross-device centralized user/property dashboard, global revocation, or shared approval queue.
+- Server-grade authentication and protection from extracting an embedded signing secret.
+
+
+RAMSAR CITY 6.0 - اصلاحات درخواستی
+- کوچک‌سازی محتوای foreground آیکون adaptive برای جلوگیری از برش در لانچرها.
+- حذف فهرست آگهی‌ها از صفحه اصلی؛ نمایش آگهی‌ها فقط در صفحه دسته‌بندی مربوطه.
+- افزودن تولید و اسکن QR برای انتقال فشرده اطلاعات آگهی‌های انتخاب‌شده، با کنترل اعتبار و جلوگیری از تکرار.
+- انتقال QR شامل مشخصات آگهی است؛ برای انتقال تصاویر همچنان از بلوتوث یا اشتراک‌گذاری فایل ZIP استفاده شود.
+
+
+نسخه اصلاحی انتقال و شخصی‌سازی (RAMSAR CITY v6.1)
+- اصلاح ShareIt: ارسال بسته ZIP شامل properties.json و تصاویر به‌جای ارسال JSON خام text/plain.
+- دریافت بسته انتقال و افزودن آگهی‌های جدید بدون پاک‌کردن اطلاعات موجود در گوشی مقصد.
+- ذخیره هم‌زمان و قطعی اطلاعات املاک و مهاجرت خودکار از فایل تنظیمات قدیمی.
+- نمایش خطای واقعی هنگام شکست ذخیره آگهی به‌جای اعلام موفقیت کاذب.
+- امکان تغییر نام/ترتیب دسته‌بندی‌ها و آیکون متناظر آن‌ها از منوی سه‌نقطه.
+- امکان انتخاب چیدمان ۲، ۳ یا ۴ ستونه و تم روشن/تیره با رنگ طلایی، آبی یا سبز.
+
+
+RAMSAR CITY v6.2
+- Fixed ShareIt category preservation for selected property exports.
+- Added category metadata to transfer ZIP packages and destination category resolution.
+- Hardened image transfer so missing images produce an error instead of a silently incomplete package.
+- Avoided restoring photos for duplicate records.
