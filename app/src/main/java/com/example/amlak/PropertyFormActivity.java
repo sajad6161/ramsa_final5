@@ -154,12 +154,10 @@ public class PropertyFormActivity extends Activity {
 
         Button camera = button("📷 عکس‌برداری با دوربین");
         root.addView(camera);
-
         camera.setOnClickListener(v -> openCamera());
 
         Button gallery = button("▧ انتخاب چند عکس از گالری");
         root.addView(gallery);
-
         gallery.setOnClickListener(v -> openGallery());
 
         photoLabel = new TextView(this);
@@ -175,7 +173,6 @@ public class PropertyFormActivity extends Activity {
         );
 
         root.addView(save);
-
         save.setOnClickListener(v -> save());
 
         if (index >= 0) {
@@ -185,20 +182,10 @@ public class PropertyFormActivity extends Activity {
         setContentView(sc);
     }
 
+    // اصلاح‌شده: اجرای مستقیم دوربین بدون resolveActivity
     private void openCamera() {
 
         try {
-
-            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-
-            if (intent.resolveActivity(getPackageManager()) == null) {
-                Toast.makeText(
-                        this,
-                        "برنامه دوربین در دستگاه پیدا نشد",
-                        Toast.LENGTH_LONG
-                ).show();
-                return;
-            }
 
             File directory = getExternalFilesDir(
                     Environment.DIRECTORY_PICTURES
@@ -223,18 +210,25 @@ public class PropertyFormActivity extends Activity {
                     pendingCameraFile
             );
 
+            Intent intent = new Intent(
+                    MediaStore.ACTION_IMAGE_CAPTURE
+            );
+
             intent.putExtra(
                     MediaStore.EXTRA_OUTPUT,
                     pendingCameraUri
             );
 
+            intent.setClipData(
+                    ClipData.newRawUri(
+                            "property_photo",
+                            pendingCameraUri
+                    )
+            );
+
             intent.addFlags(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION |
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            );
-
-            intent.setClipData(
-                    ClipData.newRawUri("property_photo", pendingCameraUri)
             );
 
             startActivityForResult(intent, TAKE_PHOTO);
@@ -271,7 +265,7 @@ public class PropertyFormActivity extends Activity {
 
             Toast.makeText(
                     this,
-                    "باز کردن گالری ناموفق بود",
+                    "باز کردن گالری ناموفق بود: " + e.getMessage(),
                     Toast.LENGTH_LONG
             ).show();
         }
@@ -307,6 +301,7 @@ public class PropertyFormActivity extends Activity {
 
                 boolean saved = false;
 
+                // روش اصلی: بررسی فایل خروجی دوربین
                 if (pendingCameraFile != null &&
                         pendingCameraFile.exists() &&
                         pendingCameraFile.length() > 0) {
@@ -318,6 +313,7 @@ public class PropertyFormActivity extends Activity {
                     saved = true;
                 }
 
+                // روش جایگزین: دریافت تصویر کوچک از دوربین
                 if (!saved && data != null &&
                         data.getExtras() != null) {
 
@@ -328,8 +324,17 @@ public class PropertyFormActivity extends Activity {
                         File target = pendingCameraFile;
 
                         if (target == null) {
-                            target = new File(
+                            File directory = new File(
                                     getFilesDir(),
+                                    "pictures"
+                            );
+
+                            if (!directory.exists()) {
+                                directory.mkdirs();
+                            }
+
+                            target = new File(
+                                    directory,
                                     "property_" +
                                             System.currentTimeMillis() +
                                             ".jpg"
@@ -341,21 +346,25 @@ public class PropertyFormActivity extends Activity {
 
                             ((Bitmap) obj).compress(
                                     Bitmap.CompressFormat.JPEG,
-                                    92,
+                                    95,
                                     out
                             );
 
                             out.flush();
 
-                            photos.add(target.getAbsolutePath());
+                            if (target.exists() &&
+                                    target.length() > 0) {
 
-                            saved = true;
+                                photos.add(target.getAbsolutePath());
+                                saved = true;
+                            }
 
                         } catch (Exception e) {
 
                             Toast.makeText(
                                     this,
-                                    "ذخیره عکس ناموفق بود",
+                                    "ذخیره عکس ناموفق بود: " +
+                                            e.getMessage(),
                                     Toast.LENGTH_LONG
                             ).show();
                         }
@@ -386,6 +395,12 @@ public class PropertyFormActivity extends Activity {
             } else {
 
                 cleanupPendingCamera();
+
+                Toast.makeText(
+                        this,
+                        "عکس‌برداری لغو شد",
+                        Toast.LENGTH_SHORT
+                ).show();
             }
 
             return;
@@ -425,7 +440,7 @@ public class PropertyFormActivity extends Activity {
 
                 Toast.makeText(
                         this,
-                        "خواندن عکس ناموفق بود",
+                        "خواندن عکس ناموفق بود: " + e.getMessage(),
                         Toast.LENGTH_LONG
                 ).show();
             }
