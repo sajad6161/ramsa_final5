@@ -4,7 +4,9 @@ package com.example.amlak;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.ClipData;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -19,6 +21,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 
 public class PropertyFormActivity extends Activity {
@@ -29,6 +32,7 @@ public class PropertyFormActivity extends Activity {
     Spinner streetStatus, waterStatus, electricityStatus, gasStatus;
 
     TextView photoLabel;
+    LinearLayout photoContainer;
 
     ArrayList<String> photos = new ArrayList<>();
 
@@ -51,8 +55,8 @@ public class PropertyFormActivity extends Activity {
         index = getIntent().getIntExtra("index", -1);
 
         if (b != null) {
-            photos = b.getStringArrayList("photos");
-            if (photos == null) photos = new ArrayList<>();
+            ArrayList<String> old = b.getStringArrayList("photos");
+            if (old != null) photos = old;
 
             String path = b.getString("pending_camera_path");
 
@@ -152,6 +156,13 @@ public class PropertyFormActivity extends Activity {
 
         notes = field(root, "توضیحات و امکانات ملک");
 
+        TextView photoHeading = new TextView(this);
+        photoHeading.setText("تصاویر آگهی");
+        photoHeading.setTextColor(0xFFF0D18D);
+        photoHeading.setTextSize(18);
+        photoHeading.setPadding(0, dp(20), 0, dp(8));
+        root.addView(photoHeading);
+
         Button camera = button("📷 عکس‌برداری با دوربین");
         root.addView(camera);
         camera.setOnClickListener(v -> openCamera());
@@ -162,11 +173,18 @@ public class PropertyFormActivity extends Activity {
 
         photoLabel = new TextView(this);
         photoLabel.setTextColor(0xFFFFFFFF);
-        photoLabel.setPadding(0, 10, 0, 12);
-
+        photoLabel.setPadding(0, 12, 0, 8);
         root.addView(photoLabel);
 
-        updatePhotoLabel();
+        HorizontalScrollView horizontal = new HorizontalScrollView(this);
+        horizontal.setHorizontalScrollBarEnabled(true);
+
+        photoContainer = new LinearLayout(this);
+        photoContainer.setOrientation(LinearLayout.HORIZONTAL);
+        photoContainer.setPadding(4, 4, 4, 12);
+
+        horizontal.addView(photoContainer);
+        root.addView(horizontal);
 
         Button save = button(
                 index < 0 ? "ذخیره آگهی" : "ذخیره تغییرات"
@@ -180,13 +198,11 @@ public class PropertyFormActivity extends Activity {
         }
 
         setContentView(sc);
+        renderPhotos();
     }
 
-    // اصلاح‌شده: اجرای مستقیم دوربین بدون resolveActivity
     private void openCamera() {
-
         try {
-
             File directory = getExternalFilesDir(
                     Environment.DIRECTORY_PICTURES
             );
@@ -210,9 +226,7 @@ public class PropertyFormActivity extends Activity {
                     pendingCameraFile
             );
 
-            Intent intent = new Intent(
-                    MediaStore.ACTION_IMAGE_CAPTURE
-            );
+            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
 
             intent.putExtra(
                     MediaStore.EXTRA_OUTPUT,
@@ -220,10 +234,7 @@ public class PropertyFormActivity extends Activity {
             );
 
             intent.setClipData(
-                    ClipData.newRawUri(
-                            "property_photo",
-                            pendingCameraUri
-                    )
+                    ClipData.newRawUri("property_photo", pendingCameraUri)
             );
 
             intent.addFlags(
@@ -231,38 +242,56 @@ public class PropertyFormActivity extends Activity {
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             );
 
+            // اعطای مجوز URI به برنامه دوربین
+            java.util.List<ResolveInfo> handlers =
+                    getPackageManager().queryIntentActivities(
+                            intent,
+                            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+                    );
+
+            if (handlers.isEmpty()) {
+                throw new Exception("برنامه دوربین پیدا نشد");
+            }
+
+            for (ResolveInfo info : handlers) {
+                grantUriPermission(
+                        info.activityInfo.packageName,
+                        pendingCameraUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                );
+            }
+
             startActivityForResult(intent, TAKE_PHOTO);
 
         } catch (Exception e) {
-
-            cleanupPendingCamera();
+            cleanupPendingCamera(true);
 
             Toast.makeText(
                     this,
-                    "خطا در باز کردن دوربین: " + e.getMessage(),
+                    "خطای دوربین: " + e.getMessage(),
                     Toast.LENGTH_LONG
             ).show();
         }
     }
 
     private void openGallery() {
-
         try {
-
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
 
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("image/*");
 
-            intent.putExtra(
-                    Intent.EXTRA_ALLOW_MULTIPLE,
-                    true
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+
+            intent.addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
             );
 
             startActivityForResult(intent, PICK_IMAGES);
 
         } catch (Exception e) {
-
             Toast.makeText(
                     this,
                     "باز کردن گالری ناموفق بود: " + e.getMessage(),
@@ -273,7 +302,6 @@ public class PropertyFormActivity extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
-
         super.onSaveInstanceState(out);
 
         out.putStringArrayList("photos", photos);
@@ -292,7 +320,6 @@ public class PropertyFormActivity extends Activity {
             int resultCode,
             Intent data
     ) {
-
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == TAKE_PHOTO) {
@@ -301,100 +328,87 @@ public class PropertyFormActivity extends Activity {
 
                 boolean saved = false;
 
-                // روش اصلی: بررسی فایل خروجی دوربین
                 if (pendingCameraFile != null &&
                         pendingCameraFile.exists() &&
                         pendingCameraFile.length() > 0) {
 
-                    photos.add(
-                            pendingCameraFile.getAbsolutePath()
-                    );
-
+                    addPhoto(pendingCameraFile.getAbsolutePath());
                     saved = true;
                 }
 
-                // روش جایگزین: دریافت تصویر کوچک از دوربین
+                // پشتیبانی از دوربین‌هایی که فقط تصویر کوچک می‌دهند
                 if (!saved && data != null &&
                         data.getExtras() != null) {
 
                     Object obj = data.getExtras().get("data");
 
                     if (obj instanceof Bitmap) {
+                        try {
+                            File target = pendingCameraFile;
 
-                        File target = pendingCameraFile;
+                            if (target == null) {
+                                File dir = new File(
+                                        getFilesDir(),
+                                        "pictures"
+                                );
 
-                        if (target == null) {
-                            File directory = new File(
-                                    getFilesDir(),
-                                    "pictures"
-                            );
+                                if (!dir.exists()) dir.mkdirs();
 
-                            if (!directory.exists()) {
-                                directory.mkdirs();
+                                target = new File(
+                                        dir,
+                                        "property_" +
+                                                System.currentTimeMillis() +
+                                                ".jpg"
+                                );
                             }
 
-                            target = new File(
-                                    directory,
-                                    "property_" +
-                                            System.currentTimeMillis() +
-                                            ".jpg"
-                            );
-                        }
+                            try (FileOutputStream out =
+                                         new FileOutputStream(target)) {
 
-                        try (FileOutputStream out =
-                                     new FileOutputStream(target)) {
+                                ((Bitmap) obj).compress(
+                                        Bitmap.CompressFormat.JPEG,
+                                        92,
+                                        out
+                                );
 
-                            ((Bitmap) obj).compress(
-                                    Bitmap.CompressFormat.JPEG,
-                                    95,
-                                    out
-                            );
+                                out.flush();
+                            }
 
-                            out.flush();
-
-                            if (target.exists() &&
-                                    target.length() > 0) {
-
-                                photos.add(target.getAbsolutePath());
+                            if (target.exists() && target.length() > 0) {
+                                addPhoto(target.getAbsolutePath());
                                 saved = true;
                             }
 
                         } catch (Exception e) {
-
                             Toast.makeText(
                                     this,
-                                    "ذخیره عکس ناموفق بود: " +
-                                            e.getMessage(),
+                                    "ذخیره عکس ناموفق بود: " + e.getMessage(),
                                     Toast.LENGTH_LONG
                             ).show();
                         }
                     }
                 }
 
-                cleanupPendingCamera();
+                cleanupPendingCamera(false);
 
                 if (saved) {
-
-                    updatePhotoLabel();
+                    renderPhotos();
 
                     Toast.makeText(
                             this,
                             "عکس با موفقیت اضافه شد",
                             Toast.LENGTH_SHORT
                     ).show();
-
                 } else {
-
                     Toast.makeText(
                             this,
-                            "دوربین عکس ذخیره‌شده‌ای تحویل نداد",
+                            "فایل عکس از دوربین دریافت نشد",
                             Toast.LENGTH_LONG
                     ).show();
                 }
 
             } else {
-
-                cleanupPendingCamera();
+                cleanupPendingCamera(true);
 
                 Toast.makeText(
                         this,
@@ -411,18 +425,15 @@ public class PropertyFormActivity extends Activity {
                 data != null) {
 
             try {
-
                 if (data.getClipData() != null) {
 
                     ClipData clip = data.getClipData();
 
                     for (int i = 0; i < clip.getItemCount(); i++) {
-
                         Uri uri = clip.getItemAt(i).getUri();
 
                         persist(uri);
-
-                        photos.add(uri.toString());
+                        addPhoto(uri.toString());
                     }
 
                 } else if (data.getData() != null) {
@@ -430,14 +441,12 @@ public class PropertyFormActivity extends Activity {
                     Uri uri = data.getData();
 
                     persist(uri);
-
-                    photos.add(uri.toString());
+                    addPhoto(uri.toString());
                 }
 
-                updatePhotoLabel();
+                renderPhotos();
 
             } catch (Exception e) {
-
                 Toast.makeText(
                         this,
                         "خواندن عکس ناموفق بود: " + e.getMessage(),
@@ -447,30 +456,214 @@ public class PropertyFormActivity extends Activity {
         }
     }
 
-    private void cleanupPendingCamera() {
+    private void addPhoto(String photo) {
+        if (photo != null && !photo.trim().isEmpty()
+                && !photos.contains(photo)) {
+            photos.add(photo);
+        }
+    }
+
+    private void cleanupPendingCamera(boolean deleteFile) {
+        if (pendingCameraUri != null) {
+            try {
+                revokeUriPermission(
+                        pendingCameraUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                );
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (deleteFile && pendingCameraFile != null) {
+            try {
+                if (pendingCameraFile.exists()) {
+                    pendingCameraFile.delete();
+                }
+            } catch (Exception ignored) {
+            }
+        }
 
         pendingCameraUri = null;
         pendingCameraFile = null;
     }
 
     private void persist(Uri uri) {
-
         try {
-
             getContentResolver().takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
             );
-
         } catch (Exception ignored) {
         }
     }
 
-    void updatePhotoLabel() {
+    private void renderPhotos() {
+
+        if (photoContainer == null || photoLabel == null) return;
+
+        photoContainer.removeAllViews();
 
         photoLabel.setText(
                 photos.size() + " عکس انتخاب شده است"
         );
+
+        for (int i = 0; i < photos.size(); i++) {
+
+            final int position = i;
+
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(android.view.Gravity.CENTER);
+            item.setPadding(dp(5), dp(5), dp(5), dp(5));
+
+            ImageView image = new ImageView(this);
+
+            LinearLayout.LayoutParams imageParams =
+                    new LinearLayout.LayoutParams(dp(110), dp(110));
+
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(roundField());
+
+            item.addView(image, imageParams);
+
+            try {
+                Bitmap bitmap = loadThumbnail(photos.get(i));
+
+                if (bitmap != null) {
+                    image.setImageBitmap(bitmap);
+                } else {
+                    image.setImageResource(
+                            android.R.drawable.ic_menu_gallery
+                    );
+                }
+            } catch (Exception e) {
+                image.setImageResource(
+                        android.R.drawable.ic_menu_gallery
+                );
+            }
+
+            Button remove = new Button(this);
+            remove.setText("حذف عکس");
+            remove.setTextSize(11);
+            remove.setAllCaps(false);
+            remove.setTextColor(0xFFFFFFFF);
+            remove.setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(0xFFB3261E)
+            );
+
+            remove.setOnClickListener(v -> {
+                removePhoto(position);
+            });
+
+            item.addView(
+                    remove,
+                    new LinearLayout.LayoutParams(dp(110), dp(44))
+            );
+
+            photoContainer.addView(
+                    item,
+                    new LinearLayout.LayoutParams(dp(120), -2)
+            );
+        }
+    }
+
+    private Bitmap loadThumbnail(String value) throws Exception {
+
+        if (value == null || value.isEmpty()) return null;
+
+        Uri uri;
+
+        if (value.startsWith("content://") ||
+                value.startsWith("file://")) {
+            uri = Uri.parse(value);
+        } else {
+            uri = Uri.fromFile(new File(value));
+        }
+
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+
+        try (InputStream input =
+                     getContentResolver().openInputStream(uri)) {
+            if (input == null) return null;
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null;
+        }
+
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = Math.max(
+                1,
+                Math.min(
+                        bounds.outWidth / 300,
+                        bounds.outHeight / 300
+                )
+        );
+
+        try (InputStream input =
+                     getContentResolver().openInputStream(uri)) {
+            if (input == null) return null;
+            return BitmapFactory.decodeStream(input, null, options);
+        }
+    }
+
+    private void removePhoto(int position) {
+
+        if (position < 0 || position >= photos.size()) return;
+
+        String value = photos.remove(position);
+
+        // حذف فایل محلی عکس دوربین؛ عکس‌های گالری دست‌نخورده می‌مانند
+        try {
+            if (!value.startsWith("content://") &&
+                    !value.startsWith("file://")) {
+
+                File file = new File(value);
+
+                File pictures = getExternalFilesDir(
+                        Environment.DIRECTORY_PICTURES
+                );
+
+                File internal = new File(
+                        getFilesDir(),
+                        "pictures"
+                );
+
+                String path = file.getCanonicalPath();
+
+                boolean isAppPhoto =
+                        (pictures != null &&
+                                path.startsWith(pictures.getCanonicalPath()
+                                        + File.separator))
+                        ||
+                        path.startsWith(internal.getCanonicalPath()
+                                + File.separator);
+
+                if (isAppPhoto && file.exists()) {
+                    file.delete();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        renderPhotos();
+
+        Toast.makeText(
+                this,
+                "عکس از آگهی حذف شد",
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    void updatePhotoLabel() {
+        if (photoLabel != null) {
+            photoLabel.setText(
+                    photos.size() + " عکس انتخاب شده است"
+            );
+        }
     }
 
     EditText field(LinearLayout parent, String hint) {
@@ -486,7 +679,6 @@ public class PropertyFormActivity extends Activity {
         edit.setBackground(roundField());
 
         if (hint.contains("توضیحات")) {
-
             edit.setMinHeight(dp(150));
             edit.setSingleLine(false);
 
@@ -526,9 +718,7 @@ public class PropertyFormActivity extends Activity {
         parent.addView(label);
 
         Spinner spinner = new Spinner(this);
-
         spinner.setAdapter(spinnerAdapter(values));
-
         styleSpinner(spinner);
 
         parent.addView(
@@ -577,9 +767,7 @@ public class PropertyFormActivity extends Activity {
 
                 TextView view = (TextView)
                         super.getDropDownView(
-                                position,
-                                convertView,
-                                parent
+                                position, convertView, parent
                         );
 
                 view.setTextColor(0xFF29231A);
@@ -602,7 +790,6 @@ public class PropertyFormActivity extends Activity {
         bg.setStroke(dp(2), 0xFFD6AD61);
 
         spinner.setBackground(bg);
-
         spinner.setPadding(dp(8), dp(4), dp(8), dp(4));
     }
 
@@ -611,9 +798,7 @@ public class PropertyFormActivity extends Activity {
         if (value == null) return;
 
         for (int i = 0; i < spinner.getCount(); i++) {
-
             if (spinner.getItemAtPosition(i).toString().equals(value)) {
-
                 spinner.setSelection(i);
                 return;
             }
@@ -652,15 +837,17 @@ public class PropertyFormActivity extends Activity {
             JSONArray array = o.optJSONArray("photos");
 
             if (array != null) {
-
                 for (int i = 0; i < array.length(); i++) {
-                    photos.add(array.optString(i));
+                    String photo = array.optString(i);
+
+                    if (!photo.isEmpty()) {
+                        photos.add(photo);
+                    }
                 }
             }
 
             if (photos.isEmpty() &&
                     !o.optString("photo").isEmpty()) {
-
                 photos.add(o.optString("photo"));
             }
         }
@@ -696,7 +883,6 @@ public class PropertyFormActivity extends Activity {
     }
 
     int dp(int value) {
-
         return (int) (
                 value * getResources().getDisplayMetrics().density + .5f
         );
@@ -748,7 +934,6 @@ public class PropertyFormActivity extends Activity {
 
             o.put("photos", array);
             o.put("photo", photos.isEmpty() ? "" : photos.get(0));
-
             o.put("updated", System.currentTimeMillis());
 
             if (index < 0) {
