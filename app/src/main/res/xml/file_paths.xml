@@ -1,6 +1,17 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <cache-path name="transfer_cache" path="."/>
-    <files-path name="property_photos" path="."/>
-    <external-files-path name="external_property_photos" path="Pictures/"/>
+
+    <cache-path
+        name="transfer_cache"
+        path="."/>
+
+    <files-path
+        name="property_photos"
+        path="pictures/"/>
+
+    <external-files-path
+        name="external_property_photos"
+        path="Pictures/"/>
+
 </paths>
